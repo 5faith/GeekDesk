@@ -341,3 +341,5 @@ healthchecksdb
 
 .zcode/
 team/
+.codegraph/
+.openidea/

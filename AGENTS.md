@@ -56,20 +56,12 @@ Windows 桌面快速启动工具：WPF + .NET Framework 4.7.2，UI 用 HandyCont
 - 版本号以 `App.config` 的 `appSettings/Version` 为准，关于页和更新检查读的都是它；`Update.json` 是线上更新清单，发版时一起改。`Properties/AssemblyInfo.cs` 里的 `2.5.1.5` 没有跟着更新，不要以它为准。
 - 提交信息是 gitmoji 加中文说明（`:bug: 修复…`、`:sparkles: 增加…`），版本分支以版本号命名（如 `2.5.15`）。
 
-# 智能体团队
+# Tool
+## CodeGraph
 
-本工作区带一个智能体团队：用户所在的会话担任主 agent，另有六个子 agent，定义在 `.zcode/agents/`。规则和产出契约见 `team/README.md`。
+In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the repo root), reach for it BEFORE grep/find or reading files when you need to understand or locate code:
 
-## 何时启动
+* **MCP tool** (when available): `codegraph_explore` answers most code questions in one call — the relevant symbols' verbatim source plus the call paths between them, including dynamic-dispatch hops grep can't follow. Name a file or symbol in the query to read its current line-numbered source. If it's listed but deferred, load it by name via tool search.
+* **Shell** (always works): `codegraph explore "<symbol names or question>"` prints the same output.
 
-只在用户明确要求时启动，例如“用团队做 X”“启动团队做 X”“按团队流程做 X”。其他请求照常自己处理。
-
-## 怎么启动
-
-用 `/team 〈需求〉`，它会把主 agent 的职责和流程装载进当前会话。用户没有打斜杠但明确要用团队时，读 `.zcode/commands/team.md`，把其中的 `$ARGUMENTS` 换成用户的需求，然后照着做。
-
-启动后你就是主 agent：只拆任务、定验收、派活，不写代码，不自己跑 `team/verify.mjs`。一切以 `/team` 装载进来的规则为准。
-
-## 被派发的子 agent
-
-如果你是被派发的子 agent（`team-product`、`team-backend` 等），上面两节与你无关，按你自己的角色说明和任务说明做事。
+If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the user's decision.
