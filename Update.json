@@ -1,10 +1,10 @@
 {
 	"title": "GeekDesk版本更新",
-	"subTitle": "V2.5.15",
+	"subTitle": "V3.0.0",
 	"msgTitle": "本次更新内容如下",
-	"msg": "['鸽了挺久, 我终于又来更新了, 废话不多说, 看下本次更新内容, 没有点star的记得给我star哦^_^', '增加自动多文件备份在根目录下bak文件夹, 数据文件损坏会自动寻找最近的一次备份数据, 基本不用担心数据文件损坏了!!! 备份数据默认为最近7天, 可以通过打开根目录下GeekDesk.exe.config, 找到BakDays修改', '修复多块屏幕下高分屏缩放比例不同导致的鼠标追随bug, 显示时可以正确的追随鼠标位置了', '修复多块屏幕下高分屏缩放比例不同导致的拾色器bug, 可以正常拾色了', '增加自定义纯色背景的保存功能', '修复按照使用次数排序不会自动根据使用次数排序的bug', '另外UI假死的情况, 由于并不是每个用户都出现这个bug, 这次做了尝试性修复, 各位可以看下是否还会出现切换菜单出现不会出现图标的情况', '其它优化', 'PS:最新版的windows11已经可以打开秒数显示了, 各位可以不用开启时钟显秒插件了', '升级前建议备份原目录']",
+	"msg": "['GeekDesk 3.0.0 来了, 这次主要是依赖库整体升级, 加上图标资源相关的稳定性修复, 没点star的记得给我点个star哦^_^', '升级全部 NuGet 依赖: Newtonsoft.Json 13.0.4, CommonServiceLocator 2.0.7, MouseKeyHook 5.7.1, Quartz 3.22.14, System.Reactive 7.0.0, System.* 兼容包栈统一到 11.0.x 可用最新版, Microsoft.Extensions.Logging.Abstractions 11.0.1', '修复长时间运行后图标不显示的问题: 图标提取路径存在 GDI/USER 句柄泄漏, 每次提取一个图标就会泄漏若干句柄, 图标资源多的文件一次调用能泄漏数百个, 句柄耗尽后新图标就无法显示, 只能重启恢复, 现在单次只提取一个图标并完整释放所有资源', '增加图标缓存, 同一个图标不再反复提取和解码, 搜索和文件夹菜单刷新更快, 文件变动时也不会再反复写入数据文件', 'PS: 升级前建议先备份根目录下的 Data 数据文件']",
 	"githubUrl": "https://github.com/BookerLiu/GeekDesk/releases",
 	"giteeUrl": "https://gitee.com/BookerLiu/GeekDesk/releases",
 	"statisticUrl": "http://43.138.23.39:8989/bookerService/geekDeskController/userCountStatistic",
-	"version": "2.5.15"
+	"version": "3.0.0"
 }
