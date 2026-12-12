@@ -333,7 +333,7 @@ namespace GeekDesk.Util
                 StartArg_NoWrite = FileUtil.GetArgByLnk(tempPath)
             };
             iconInfo.DefaultImage_NoWrite = iconInfo.ImageByteArr;
-            iconInfo.Name = System.IO.Path.GetFileNameWithoutExtension(tempPath);
+            iconInfo.Name_NoWrite = System.IO.Path.GetFileNameWithoutExtension(tempPath);
             if (StringUtil.IsEmpty(iconInfo.Name))
             {
                 iconInfo.Name_NoWrite = path;

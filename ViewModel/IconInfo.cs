@@ -17,6 +17,10 @@ namespace GeekDesk.ViewModel
         private int count = 0; //打开次数
         [field: NonSerialized]
         private BitmapImage bitmapImage; //位图
+        [field: NonSerialized]
+        private BitmapImage cachedBitmapImage; //位图解码缓存
+        [field: NonSerialized]
+        private BitmapImage cachedBitmapImageNoWrite; //位图解码缓存(不落盘)
         private byte[] imageByteArr; //图片 byte数组
         private string content; //显示信息
         private bool adminStartUp = false; //始终管理员方式启动  默认否
@@ -278,7 +282,11 @@ namespace GeekDesk.ViewModel
             get
             {
 
-                return ImageUtil.ByteArrToImage(ImageByteArr);
+                if (cachedBitmapImage == null)
+                {
+                    cachedBitmapImage = DecodeIcon(ImageByteArr);
+                }
+                return cachedBitmapImage;
             }
             set
             {
@@ -292,7 +300,11 @@ namespace GeekDesk.ViewModel
         {
             get
             {
-                return ImageUtil.ByteArrToImage(ImageByteArr_NoWrite);
+                if (cachedBitmapImageNoWrite == null)
+                {
+                    cachedBitmapImageNoWrite = DecodeIcon(ImageByteArr_NoWrite);
+                }
+                return cachedBitmapImageNoWrite;
             }
             set
             {
@@ -300,6 +312,19 @@ namespace GeekDesk.ViewModel
                 ImageByteArr_NoWrite = ImageUtil.BitmapImageToByte(bitmapImage);
                 OnPropertyChanged("BitmapImage_NoWrite");
             }
+        }
+
+        /// <summary>
+        /// 解码图片并冻结, 冻结后可在后台线程创建、UI 线程绑定
+        /// </summary>
+        private static BitmapImage DecodeIcon(byte[] imageBytes)
+        {
+            BitmapImage image = ImageUtil.ByteArrToImage(imageBytes);
+            if (image != null && !image.IsFrozen)
+            {
+                image.Freeze();
+            }
+            return image;
         }
 
 
@@ -313,6 +338,8 @@ namespace GeekDesk.ViewModel
             set
             {
                 imageByteArr = value;
+                cachedBitmapImage = null;
+                cachedBitmapImageNoWrite = null;
                 OnPropertyChanged("ImageByteArr");
             }
         }
@@ -327,6 +354,8 @@ namespace GeekDesk.ViewModel
             set
             {
                 imageByteArr = value;
+                cachedBitmapImage = null;
+                cachedBitmapImageNoWrite = null;
             }
         }
 

@@ -1,5 +1,6 @@
 ﻿using GeekDesk.Constant;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -12,6 +13,13 @@ namespace GeekDesk.Util
     class ImageUtil
     {
         private static readonly string SYSTEM_ITEM = "::{.*}";
+
+        //图标缓存, 避免同一路径被反复提取 (搜索/文件夹监听会高频重复请求)
+        //上限约 150 个 256x256 图标, 大致占用 40MB 以内
+        private const int ICON_CACHE_LIMIT = 150;
+        private static readonly object ICON_CACHE_LOCK = new object();
+        private static readonly Dictionary<string, BitmapImage> iconCache = new Dictionary<string, BitmapImage>();
+        private static readonly Queue<string> iconCacheKeys = new Queue<string>();
 
         /// <summary>
         /// 图片数组转 BitmapImage
@@ -85,6 +93,25 @@ namespace GeekDesk.Util
         /// <returns></returns>
         public static BitmapImage GetBitmapIconByPath(string filePath)
         {
+            string cacheKey = GetIconCacheKey(filePath);
+            BitmapImage icon = GetIconFromCache(cacheKey);
+            if (icon != null)
+            {
+                return icon;
+            }
+
+            icon = LoadBitmapIconByPath(filePath);
+            if (icon != null && !icon.IsFrozen)
+            {
+                //冻结后可跨线程使用, 也能避免 WPF 反复复制位图
+                icon.Freeze();
+            }
+            SetIconCache(cacheKey, icon);
+            return icon;
+        }
+
+        private static BitmapImage LoadBitmapIconByPath(string filePath)
+        {
             if (filePath.Contains("%windir%"))
             {
                 filePath = filePath.Replace("%windir%", System.Environment.GetEnvironmentVariable("windir"));
@@ -118,6 +145,64 @@ namespace GeekDesk.Util
 
             }
             return null;
+        }
+
+        /// <summary>
+        /// 图标缓存键: 文件带上最后写入时间与大小, 文件变化后会重新提取
+        /// </summary>
+        private static string GetIconCacheKey(string filePath)
+        {
+            try
+            {
+                FileInfo fileInfo = new FileInfo(filePath);
+                if (fileInfo.Exists)
+                {
+                    return filePath + "|" + fileInfo.LastWriteTimeUtc.Ticks + "|" + fileInfo.Length;
+                }
+                if (Directory.Exists(filePath))
+                {
+                    return filePath + "|dir";
+                }
+            }
+            catch (Exception)
+            {
+                //取不到文件信息时退化为只按路径缓存
+            }
+            return filePath;
+        }
+
+        private static BitmapImage GetIconFromCache(string cacheKey)
+        {
+            lock (ICON_CACHE_LOCK)
+            {
+                BitmapImage icon;
+                if (iconCache.TryGetValue(cacheKey, out icon))
+                {
+                    return icon;
+                }
+            }
+            return null;
+        }
+
+        private static void SetIconCache(string cacheKey, BitmapImage icon)
+        {
+            if (icon == null)
+            {
+                return;
+            }
+            lock (ICON_CACHE_LOCK)
+            {
+                if (iconCache.ContainsKey(cacheKey))
+                {
+                    return;
+                }
+                iconCache.Add(cacheKey, icon);
+                iconCacheKeys.Enqueue(cacheKey);
+                while (iconCacheKeys.Count > ICON_CACHE_LIMIT)
+                {
+                    iconCache.Remove(iconCacheKeys.Dequeue());
+                }
+            }
         }
 
 

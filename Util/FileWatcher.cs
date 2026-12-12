@@ -51,7 +51,8 @@ namespace GeekDesk.Util
             if (iconInfo != null)
             {
                 IconInfo newIconInfo = CommonCode.GetIconInfoByPath(e.FullPath);
-                iconInfo.BitmapImage = newIconInfo.BitmapImage;
+                //用 _NoWrite 属性, 避免每次文件变动都把整个 Data 重新落盘
+                iconInfo.BitmapImage_NoWrite = newIconInfo.BitmapImage_NoWrite;
             }
             
         }
@@ -122,11 +123,8 @@ namespace GeekDesk.Util
                             }
                             App.Current.Dispatcher.Invoke(() =>
                             {
-                                foreach (IconInfo iconInfo in iconList)
-                                {
-                                    menuInfo.IconList = null;
-                                    menuInfo.IconList = iconList;
-                                }
+                                menuInfo.IconList = null;
+                                menuInfo.IconList = iconList;
                             });
                         }
                     }
