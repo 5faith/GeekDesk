@@ -68,16 +68,22 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
-# Data is a runtime data file (no extension), logs/bak are runtime folders
-robocopy $source $stage /E /XD logs bak /XF Data *.pdb /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "robocopy failed with exit code $LASTEXITCODE" }
+# Data is a runtime data file (no extension), logs/bak are runtime folders,
+# Everything.db/日志是插件的运行时产物, 都不能进安装包
+robocopy $source $stage /E /XD logs bak /XF Data *.pdb *.db *.db.tmp *.log /NFL /NDL /NJH /NJS /NP | Out-Null
+$robocopyExit = $LASTEXITCODE
+$global:LASTEXITCODE = 0
+if ($robocopyExit -ge 8) { throw "robocopy failed with exit code $robocopyExit" }
 
 foreach ($excluded in @('Data', 'logs', 'bak')) {
     $leaked = Join-Path $stage $excluded
     if (Test-Path $leaked) { throw "unexpected runtime folder in package: $leaked" }
 }
+$leakedDb = Get-ChildItem $stage -Recurse -File -Filter *.db -ErrorAction SilentlyContinue
+if ($leakedDb) { throw "unexpected runtime database in package: $($leakedDb[0].FullName)" }
 
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal -Force
 
 $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
 Write-Host "package: $zipPath ($sizeMb MB)"
+exit 0
