@@ -51,62 +51,75 @@ namespace GeekDesk.Util
 
         public static BitmapImage GetBitmapImage(string filePath)
         {
-            Icon ico;
-            //选中文件中的图标总数
-            var iconTotalCount = PrivateExtractIcons(filePath, 0, 0, 0, null, null, 0, 0);
-            //用于接收获取到的图标指针
-            IntPtr[] hIcons = new IntPtr[iconTotalCount];
-            //对应的图标id
-            int[] ids = new int[iconTotalCount];
-            //成功获取到的图标个数
-            var successCount = PrivateExtractIcons(filePath, 0, 256, 256, hIcons, ids, iconTotalCount, 0);
-
             string ext = Path.GetExtension(filePath).ToLower();
 
+            //只提取第一个图标, 避免一次性创建文件里的全部图标资源却只释放一个
+            IntPtr[] hIcons = new IntPtr[1];
+            //对应的图标id
+            int[] ids = new int[1];
+            //成功获取到的图标个数
+            var successCount = PrivateExtractIcons(filePath, 0, 256, 256, hIcons, ids, 1, 0);
+
             IntPtr ip = IntPtr.Zero;
-            if (successCount > 0)
+            Icon ico = null;
+            BitmapImage bmpImage;
+            try
             {
-                ip = hIcons[0];
-                ico = Icon.FromHandle(ip);
-            }
-            else if (blurExtsList.Contains(ext))
-            {
-                ico = Icon.ExtractAssociatedIcon(filePath);
-            }
-            else
-            {
-                ip = GetJumboIcon(GetIconIndex(filePath));
-                ico = Icon.FromHandle(ip);
-                if (CheckIsSmallIco(ico.ToBitmap()))
+                if (successCount > 0)
+                {
+                    ip = hIcons[0];
+                    ico = Icon.FromHandle(ip);
+                }
+                else if (blurExtsList.Contains(ext))
                 {
                     ico = Icon.ExtractAssociatedIcon(filePath);
                 }
+                else
+                {
+                    ip = GetJumboIcon(GetIconIndex(filePath));
+                    ico = Icon.FromHandle(ip);
+                    bool isSmallIco;
+                    using (Bitmap checkBmp = ico.ToBitmap())
+                    {
+                        isSmallIco = CheckIsSmallIco(checkBmp);
+                    }
+                    if (isSmallIco)
+                    {
+                        ico.Dispose();
+                        ico = Icon.ExtractAssociatedIcon(filePath);
+                    }
+                }
+
+                ImageCodecInfo myImageCodecInfo = GetEncoderInfo("image/png");
+                using (Bitmap bmp = ico.ToBitmap())
+                using (MemoryStream strm = new MemoryStream())
+                using (EncoderParameter myEncoderParameter = new EncoderParameter(Encoder.Quality, 75L))
+                using (EncoderParameters myEncoderParameters = new EncoderParameters(1))
+                {
+                    myEncoderParameters.Param[0] = myEncoderParameter;
+                    bmp.Save(strm, myImageCodecInfo, myEncoderParameters);
+
+                    bmpImage = new BitmapImage();
+                    bmpImage.BeginInit();
+                    strm.Seek(0, SeekOrigin.Begin);
+                    bmpImage.StreamSource = strm;
+                    bmpImage.CacheOption = BitmapCacheOption.OnLoad;
+                    bmpImage.EndInit();
+                    bmpImage.Freeze();
+                }
             }
-
-            
-
-            Bitmap bmp = ico.ToBitmap();
-            MemoryStream strm = new MemoryStream();
-
-            ImageCodecInfo myImageCodecInfo = GetEncoderInfo("image/png");
-            Encoder myEncoder = Encoder.Quality;
-            EncoderParameter myEncoderParameter = new EncoderParameter(myEncoder, 75L);
-            EncoderParameters myEncoderParameters = new EncoderParameters(1);
-            myEncoderParameters.Param[0] = myEncoderParameter;
-
-            bmp.Save(strm, myImageCodecInfo, myEncoderParameters);
-
-            BitmapImage bmpImage = new BitmapImage();
-            bmpImage.BeginInit();
-            strm.Seek(0, SeekOrigin.Begin);
-            bmpImage.StreamSource = strm;
-            bmpImage.EndInit();
-            if (ip != IntPtr.Zero)
+            finally
             {
-                Shell32.DestroyIcon(ip);
+                if (ip != IntPtr.Zero)
+                {
+                    Shell32.DestroyIcon(ip);
+                }
+                if (ico != null)
+                {
+                    ico.Dispose();
+                }
             }
-            DeleteObject(bmp.GetHbitmap());
-            return bmpImage.Clone();
+            return bmpImage;
         }
 
         private static ImageCodecInfo GetEncoderInfo(String mimeType)
@@ -134,7 +147,6 @@ namespace GeekDesk.Util
                     count++;
                 }
             }
-            DeleteObject(bm.GetHbitmap());
             if (count >= 6)
             {
                 return true;
@@ -165,11 +177,26 @@ namespace GeekDesk.Util
             IImageList spiml = null;
             Guid guil = new Guid(IID_IImageList);//or IID_IImageList
 
-            Shell32.SHGetImageList(Shell32.SHIL_JUMBO, ref guil, ref spiml);
-            IntPtr hIcon = IntPtr.Zero;
-            spiml.GetIcon(iImage, Shell32.ILD_TRANSPARENT | Shell32.ILD_IMAGE, ref hIcon);
+            try
+            {
+                Shell32.SHGetImageList(Shell32.SHIL_JUMBO, ref guil, ref spiml);
+                if (spiml == null)
+                {
+                    return IntPtr.Zero;
+                }
+                IntPtr hIcon = IntPtr.Zero;
+                spiml.GetIcon(iImage, Shell32.ILD_TRANSPARENT | Shell32.ILD_IMAGE, ref hIcon);
 
-            return hIcon;
+                return hIcon;
+            }
+            finally
+            {
+                //释放系统图像列表的 COM 引用, 否则每次调用都会泄漏
+                if (spiml != null)
+                {
+                    Marshal.ReleaseComObject(spiml);
+                }
+            }
         }
 
         const string IID_IImageList = "46EB5926-582E-4017-9FDF-E8998DAA0950";

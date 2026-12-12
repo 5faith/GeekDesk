@@ -208,48 +208,61 @@ namespace GeekDesk.Util
                 if (file.Exists && file.Length > 0 
                     && !System.IO.Path.GetExtension(filePath).Contains("psd"))
                 {
-                    Image img = Image.FromFile(filePath);
-                    if (img.Width <= tWidth && img.Height <= tHeight)
+                    using (Image img = Image.FromFile(filePath))
                     {
-                        return GetBitmapImageByFile(filePath);
+                        if (img.Width <= tWidth && img.Height <= tHeight)
+                        {
+                            return GetBitmapImageByFile(filePath);
+                        }
                     }
-                    else
-                    {
-                        Bitmap loBMP = new Bitmap(filePath);
-                        ImageFormat loFormat = loBMP.RawFormat;
 
-                        decimal lnRatio;
-                        int lnNewWidth;
-                        int lnNewHeight;
-                        if (loBMP.Width > loBMP.Height)
+                    string tempPath = Constants.APP_DIR + "\\temp";
+                    try
+                    {
+                        using (Bitmap loBMP = new Bitmap(filePath))
                         {
-                            lnRatio = (decimal)tWidth / loBMP.Width;
-                            lnNewWidth = tWidth;
-                            decimal lnTemp = loBMP.Height * lnRatio;
-                            lnNewHeight = (int)lnTemp;
+                            ImageFormat loFormat = loBMP.RawFormat;
+
+                            decimal lnRatio;
+                            int lnNewWidth;
+                            int lnNewHeight;
+                            if (loBMP.Width > loBMP.Height)
+                            {
+                                lnRatio = (decimal)tWidth / loBMP.Width;
+                                lnNewWidth = tWidth;
+                                decimal lnTemp = loBMP.Height * lnRatio;
+                                lnNewHeight = (int)lnTemp;
+                            }
+                            else
+                            {
+                                lnRatio = (decimal)tHeight / loBMP.Height;
+                                lnNewHeight = tHeight;
+                                decimal lnTemp = loBMP.Width * lnRatio;
+                                lnNewWidth = (int)lnTemp;
+                            }
+                            using (Bitmap bmpOut = new Bitmap(lnNewWidth, lnNewHeight))
+                            {
+                                using (Graphics g = Graphics.FromImage(bmpOut))
+                                {
+                                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                                    g.FillRectangle(System.Drawing.Brushes.White, 0, 0, lnNewWidth, lnNewHeight);
+                                    g.DrawImage(loBMP, 0, 0, lnNewWidth, lnNewHeight);
+                                }
+                                if (File.Exists(tempPath))
+                                {
+                                    File.Delete(tempPath);
+                                }
+                                bmpOut.Save(tempPath, loFormat);
+                            }
                         }
-                        else
-                        {
-                            lnRatio = (decimal)tHeight / loBMP.Height;
-                            lnNewHeight = tHeight;
-                            decimal lnTemp = loBMP.Width * lnRatio;
-                            lnNewWidth = (int)lnTemp;
-                        }
-                        Bitmap bmpOut = new Bitmap(lnNewWidth, lnNewHeight);
-                        Graphics g = Graphics.FromImage(bmpOut);
-                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                        g.FillRectangle(System.Drawing.Brushes.White, 0, 0, lnNewWidth, lnNewHeight);
-                        g.DrawImage(loBMP, 0, 0, lnNewWidth, lnNewHeight);
-                        loBMP.Dispose();
-                        string tempPath = Constants.APP_DIR + "\\temp";
+                        return GetBitmapImageByFile(tempPath);
+                    }
+                    finally
+                    {
                         if (File.Exists(tempPath))
                         {
                             File.Delete(tempPath);
                         }
-                        bmpOut.Save(tempPath, loFormat);
-                        BitmapImage bm = GetBitmapImageByFile(tempPath);
-                        File.Delete(tempPath);
-                        return bm;
                     }
                 } else
                 {
