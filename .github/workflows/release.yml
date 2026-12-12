@@ -1,0 +1,67 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'version to release, e.g. 3.0.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: setup msbuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $ver = '${{ github.event.inputs.version }}'.Trim().TrimStart('v')
+          } else {
+            $ver = '${{ github.ref_name }}'.Trim().TrimStart('v')
+          }
+          [xml]$cfg = Get-Content App.config -Raw
+          $cfgVer = ($cfg.configuration.appSettings.add | Where-Object { $_.key -eq 'Version' }).value
+          $jsonVer = (Get-Content Update.json -Raw | ConvertFrom-Json).version
+          if ($ver -ne $cfgVer -or $ver -ne $jsonVer) {
+            throw "version mismatch: ref=$ver, App.config=$cfgVer, Update.json=$jsonVer"
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: build and package
+        shell: pwsh
+        run: ./scripts/package.ps1 -Version '${{ steps.ver.outputs.version }}'
+
+      - name: release notes
+        shell: pwsh
+        run: |
+          $msg = (Get-Content Update.json -Raw | ConvertFrom-Json).msg
+          $lines = $msg.Trim().TrimStart('[').TrimEnd(']') -split "',\s*'" | ForEach-Object {
+            $_.Trim().TrimStart("'").TrimEnd("'").Replace("''", "'")
+          } | Where-Object { $_ }
+          $body = @("## GeekDesk ${{ steps.ver.outputs.version }}", "") + ($lines | ForEach-Object { "- $_" })
+          $body | Set-Content -Path RELEASE_NOTES.md -Encoding utf8
+
+      - name: create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v${{ steps.ver.outputs.version }}"
+          $zip = "dist/GeekDesk-${{ steps.ver.outputs.version }}.zip"
+          gh release create $tag $zip --draft --title "GeekDesk ${{ steps.ver.outputs.version }}" --notes-file RELEASE_NOTES.md

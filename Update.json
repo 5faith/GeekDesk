@@ -3,8 +3,8 @@
 	"subTitle": "V3.0.0",
 	"msgTitle": "本次更新内容如下",
 	"msg": "['GeekDesk 3.0.0 来了, 这次主要是依赖库整体升级, 加上图标资源相关的稳定性修复, 没点star的记得给我点个star哦^_^', '升级全部 NuGet 依赖: Newtonsoft.Json 13.0.4, CommonServiceLocator 2.0.7, MouseKeyHook 5.7.1, Quartz 3.22.14, System.Reactive 7.0.0, System.* 兼容包栈统一到 11.0.x 可用最新版, Microsoft.Extensions.Logging.Abstractions 11.0.1', '修复长时间运行后图标不显示的问题: 图标提取路径存在 GDI/USER 句柄泄漏, 每次提取一个图标就会泄漏若干句柄, 图标资源多的文件一次调用能泄漏数百个, 句柄耗尽后新图标就无法显示, 只能重启恢复, 现在单次只提取一个图标并完整释放所有资源', '增加图标缓存, 同一个图标不再反复提取和解码, 搜索和文件夹菜单刷新更快, 文件变动时也不会再反复写入数据文件', 'PS: 升级前建议先备份根目录下的 Data 数据文件']",
-	"githubUrl": "https://github.com/BookerLiu/GeekDesk/releases",
-	"giteeUrl": "https://gitee.com/BookerLiu/GeekDesk/releases",
+	"githubUrl": "https://github.com/5faith/GeekDesk/releases",
+	"giteeUrl": "https://github.com/5faith/GeekDesk/releases",
 	"statisticUrl": "http://43.138.23.39:8989/bookerService/geekDeskController/userCountStatistic",
 	"version": "3.0.0"
 }
