@@ -13,6 +13,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization.Formatters.Binary;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using static GeekDesk.Control.Other.GlobalMsgNotification;
 
 /// <summary>
@@ -32,9 +33,9 @@ namespace GeekDesk.Util
             AppData appData;
             if (!File.Exists(Constants.DATA_FILE_PATH))
             {
-                using (FileStream fs = File.Create(Constants.DATA_FILE_PATH)) { }
+                //首次启动要立刻写出一份可用的数据文件, 不能走延时保存
                 appData = new AppData();
-                SaveAppData(appData, Constants.DATA_FILE_PATH);
+                SaveAppDataCore(appData, Constants.DATA_FILE_PATH);
                 return appData;
             }
             else
@@ -152,11 +153,109 @@ namespace GeekDesk.Util
         }
 
         private readonly static object _MyLock = new object();
+
+        //落盘延时: 合并短时间内的多次保存请求
+        private const int SAVE_DELAY_MS = 500;
+        private static AppData pendingAppData;
+        private static string pendingFilePath;
+        private static DispatcherTimer saveTimer;
+
         /// <summary>
         /// 保存app 数据
+        /// 属性变更会高频调用本方法, 每次都全量序列化会卡住 UI 线程,
+        /// 所以这里只登记待保存的数据, 延时合并后再真正写磁盘
         /// </summary>
         /// <param name="appData"></param>
         public static void SaveAppData(AppData appData, string filePath)
+        {
+            if (appData == null || string.IsNullOrEmpty(filePath))
+            {
+                return;
+            }
+            lock (_MyLock)
+            {
+                if (pendingAppData != null && pendingFilePath != null
+                    && !pendingFilePath.Equals(filePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    //不同文件, 先把上一次的写掉
+                    SaveAppDataCore(pendingAppData, pendingFilePath);
+                }
+                pendingAppData = appData;
+                pendingFilePath = filePath;
+            }
+            ScheduleSave();
+        }
+
+        /// <summary>
+        /// 立即把待保存的数据写磁盘
+        /// </summary>
+        public static void FlushAppData()
+        {
+            AppData appData;
+            string filePath;
+            lock (_MyLock)
+            {
+                appData = pendingAppData;
+                filePath = pendingFilePath;
+                pendingAppData = null;
+                pendingFilePath = null;
+            }
+            if (appData == null || filePath == null)
+            {
+                return;
+            }
+            try
+            {
+                SaveAppDataCore(appData, filePath);
+            }
+            catch (Exception e)
+            {
+                LogUtil.WriteErrorLog(e, "保存数据文件失败!");
+            }
+        }
+
+        /// <summary>
+        /// 在 UI 线程挂一个去抖定时器, 避免在属性 setter 里同步写盘
+        /// </summary>
+        private static void ScheduleSave()
+        {
+            Application app = Application.Current;
+            if (app == null)
+            {
+                //程序还没起来, 没有可用的 Dispatcher, 直接写
+                FlushAppData();
+                return;
+            }
+            if (app.Dispatcher.CheckAccess())
+            {
+                RestartSaveTimer(app);
+            }
+            else
+            {
+                app.Dispatcher.BeginInvoke(new Action(() => RestartSaveTimer(app)), DispatcherPriority.Background);
+            }
+        }
+
+        private static void RestartSaveTimer(Application app)
+        {
+            if (saveTimer == null)
+            {
+                saveTimer = new DispatcherTimer(DispatcherPriority.Background, app.Dispatcher);
+                saveTimer.Interval = TimeSpan.FromMilliseconds(SAVE_DELAY_MS);
+                saveTimer.Tick += (s, e) =>
+                {
+                    saveTimer.Stop();
+                    FlushAppData();
+                };
+            }
+            saveTimer.Stop();
+            saveTimer.Start();
+        }
+
+        /// <summary>
+        /// 真正序列化并写文件: 先写临时文件再替换, 避免写到一半异常把 Data 截断
+        /// </summary>
+        private static void SaveAppDataCore(AppData appData, string filePath)
         {
             lock (_MyLock)
             {
@@ -164,14 +263,33 @@ namespace GeekDesk.Util
                 //{
                 //    appData.AppConfig.SysBakTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 //}
-                if (!Directory.Exists(filePath.Substring(0, filePath.LastIndexOf("\\"))))
+                string dirPath = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(dirPath) && !Directory.Exists(dirPath))
                 {
-                    Directory.CreateDirectory(filePath.Substring(0, filePath.LastIndexOf("\\")));
+                    Directory.CreateDirectory(dirPath);
                 }
-                using (FileStream fs = new FileStream(filePath, FileMode.Create))
+                string tempPath = filePath + ".tmp";
+                using (FileStream fs = new FileStream(tempPath, FileMode.Create))
                 {
                     BinaryFormatter bf = new BinaryFormatter();
                     bf.Serialize(fs, appData);
+                }
+                try
+                {
+                    if (File.Exists(filePath))
+                    {
+                        File.Replace(tempPath, filePath, null);
+                    }
+                    else
+                    {
+                        File.Move(tempPath, filePath);
+                    }
+                }
+                catch (Exception)
+                {
+                    //某些文件系统不支持 Replace, 退化为覆盖拷贝
+                    File.Copy(tempPath, filePath, true);
+                    File.Delete(tempPath);
                 }
             }
         }

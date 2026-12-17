@@ -23,11 +23,7 @@ namespace GeekDesk.Util
                     {
                         IntPtr windowHandle = process.MainWindowHandle;
                         // 发送消息
-                        CopyDataStruct cds = new CopyDataStruct(IntPtr.Zero, msg);
-                        SendMessage(
-                            windowHandle,
-                            WM_COPYDATA,
-                            0, ref cds);
+                        SendCopyData(windowHandle, msg);
                     }
                     return true;
                 }
@@ -50,22 +46,46 @@ namespace GeekDesk.Util
                 if (hwnd != IntPtr.Zero)
                 {
                     // 发送消息
-                    CopyDataStruct cds = new CopyDataStruct(IntPtr.Zero, msg);
-                    SendMessage(
-                        hwnd,
-                        WM_COPYDATA,
-                        0, ref cds);
+                    return SendCopyData(hwnd, msg);
                 } else
                 {
                     return false;
                 }
-                return true;
             }
             catch (Exception e)
             {
                 LogUtil.WriteErrorLog(e, windowName + "W发送消息失败!");
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 发送 WM_COPYDATA
+        /// 用带超时的 SendMessageTimeout 代替 SendMessage:
+        /// 目标进程 UI 线程卡住时, SendMessage 会把当前进程一起挂死
+        /// </summary>
+        private static bool SendCopyData(IntPtr hwnd, string msg)
+        {
+            if (hwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+            CopyDataStruct cds = new CopyDataStruct(IntPtr.Zero, msg);
+            IntPtr result;
+            IntPtr ret = SendMessageTimeout(
+                hwnd,
+                WM_COPYDATA,
+                IntPtr.Zero,
+                ref cds,
+                SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                SEND_MSG_TIMEOUT_MS,
+                out result);
+            if (ret == IntPtr.Zero)
+            {
+                LogUtil.WriteLog("发送消息超时! hwnd=" + hwnd + ", msg=" + msg);
+                return false;
+            }
+            return true;
         }
 
 
@@ -100,13 +120,20 @@ namespace GeekDesk.Util
         [DllImport("User32.dll", EntryPoint = "FindWindow")]
         public static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
 
-        [DllImport("User32.dll", EntryPoint = "SendMessage")]
-        private static extern int SendMessage(
+        //等待目标窗口处理消息的最长时间
+        private const uint SEND_MSG_TIMEOUT_MS = 1000;
+        private const uint SMTO_BLOCK = 0x0001;
+        private const uint SMTO_ABORTIFHUNG = 0x0002;
+
+        [DllImport("User32.dll", EntryPoint = "SendMessageTimeout", SetLastError = true)]
+        private static extern IntPtr SendMessageTimeout(
                         IntPtr hWnd,                //目标窗体句柄
                         int Msg,                   //WM_COPYDATA
-                        int wParam,                //自定义数值
-                        ref CopyDataStruct lParam  //传递消息的结构体，
-                        );
+                        IntPtr wParam,             //自定义数值
+                        ref CopyDataStruct lParam, //传递消息的结构体，
+                        uint fuFlags,              //发送选项
+                        uint uTimeout,             //超时时间(毫秒)
+                        out IntPtr lpdwResult);    //处理结果
 
         [StructLayout(LayoutKind.Sequential)]
         public struct CopyDataStruct

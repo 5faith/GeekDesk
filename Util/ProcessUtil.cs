@@ -253,6 +253,9 @@ namespace GeekDesk.Util
                 MouseHookThread.Dispose();
             }
 
+            //数据是延时落盘的, 重启前必须先把待保存的改动写掉, 否则新进程会读到旧数据
+            CommonCode.FlushAppData();
+
             Process p = new Process();
             p.StartInfo.FileName = Constants.APP_DIR + "GeekDesk.exe";
             p.StartInfo.WorkingDirectory = Constants.APP_DIR;

@@ -21,12 +21,17 @@ namespace GeekDesk
 
         System.Threading.Mutex mutex;
 
+        //防止解锁事件重复触发重启
+        private static int sessionRestarting = 0;
+
         public App()
         {
             this.Startup += new StartupEventHandler(App_Startup);
+            this.Exit += App_Exit;
             Application.Current.DispatcherUnhandledException += Current_DispatcherUnhandledException;
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.SessionSwitch += OnSessionSwitch;
         }
 
 
@@ -65,6 +70,64 @@ namespace GeekDesk
                     LogUtil.WriteLog("System is going to sleep.");
                     break;
             }
+        }
+
+        /// <summary>
+        /// 会话监听: 锁屏再解锁后 WPF 的分层窗口会丢掉 GPU 纹理,
+        /// 图标位图不会重新上传, 表现为图标全部空白, 只有重建窗口才能恢复.
+        /// 这里和休眠唤醒保持一致, 解锁后直接重启进程
+        /// </summary>
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason != SessionSwitchReason.SessionUnlock)
+            {
+                return;
+            }
+            if (System.Threading.Interlocked.Exchange(ref sessionRestarting, 1) == 1)
+            {
+                return;
+            }
+            LogUtil.WriteLog("Session unlocked, restart app to restore icons.");
+
+            new System.Threading.Thread(() =>
+            {
+                //等桌面切换完成再重启
+                System.Threading.Thread.Sleep(1500);
+                try
+                {
+                    Application app = Application.Current;
+                    if (app == null)
+                    {
+                        return;
+                    }
+                    app.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            ProcessUtil.ReStartApp();
+                        }
+                        catch (Exception ex)
+                        {
+                            LogUtil.WriteErrorLog(ex, "解锁后重启程序失败");
+                            System.Threading.Interlocked.Exchange(ref sessionRestarting, 0);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    LogUtil.WriteErrorLog(ex, "解锁后重启程序失败");
+                    System.Threading.Interlocked.Exchange(ref sessionRestarting, 0);
+                }
+            })
+            { IsBackground = true }.Start();
+        }
+
+        /// <summary>
+        /// 退出前把延时保存的数据写掉
+        /// </summary>
+        private void App_Exit(object sender, ExitEventArgs e)
+        {
+            CommonCode.FlushAppData();
         }
         
 
